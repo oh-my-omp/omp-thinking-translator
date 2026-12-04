@@ -1,5 +1,7 @@
 import type { AssistantThinkingRenderContext } from "@oh-my-pi/pi-coding-agent";
-import { type JSX, type JSXNode, jsx, nativeRendering } from "@oh-my-pi/pi-tui";
+import { type JSX, type JSXNode, jsx, nativeRendering, signal } from "@oh-my-pi/pi-tui";
+import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
+import { sanitizeText } from "@oh-my-pi/pi-utils";
 import { tr } from "../omomp-shared/i18n.ts";
 import { appendCompleteLineBounds, appendLineBound, lineKey } from "./lines.ts";
 import type { TranslationCell, TranslationOutcome } from "./translate.ts";
@@ -24,12 +26,16 @@ function node<K extends keyof JSX.IntrinsicElements>(
 	return jsx(kind, attributes);
 }
 
+function displayText(text: string): string {
+	return replaceTabs(sanitizeText(text));
+}
+
 function cellRow(progress: TranslationOutcome): string {
 	switch (progress.status) {
 		case "done":
-			return progress.translation;
+			return displayText(progress.translation);
 		case "error":
-			return `${tr("Translation failed:", "翻译失败：")} ${progress.error.replace(/\s+/g, " ").slice(0, 80)}`;
+			return `${tr("Translation failed:", "翻译失败：")} ${displayText(progress.error).replace(/\s+/g, " ").slice(0, 80)}`;
 	}
 }
 
@@ -81,7 +87,7 @@ export function createBlockRenderer(source: CellSource): BlockRenderer {
 		return rows.length === 0 ? undefined : { completed: rows.length, total: cells.length, rows };
 	};
 
-	let userCollapsed: boolean | undefined;
+	const userCollapsed = signal<boolean | undefined>(undefined);
 
 	return {
 		render(context) {
@@ -97,11 +103,8 @@ export function createBlockRenderer(source: CellSource): BlockRenderer {
 				key: "section",
 				role: live ? "omp.thinking.live" : "omp.thinking",
 				collapsible: nativeRendering,
-				collapsed: () => nativeRendering() && (userCollapsed ?? (!live && !source.expandThinkingBlocks())),
-				onToggle: (collapsed) => {
-					userCollapsed = collapsed;
-					context.requestRender();
-				},
+				collapsed: () => nativeRendering() && (userCollapsed() ?? (!live && !source.expandThinkingBlocks())),
+				onToggle: (collapsed) => userCollapsed.set(collapsed),
 				children: [
 					node("row", {
 						key: "head",
