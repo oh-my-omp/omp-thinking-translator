@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-06
+
 ### Fixed
 
 - Control characters in a translation or a translation error no longer reach the box, and tabs are drawn as spaces.
