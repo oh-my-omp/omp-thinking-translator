@@ -3,7 +3,7 @@
 [English](README.md) | 简体中文
 
 - **翻译会话生命周期**
-  - 会话范围 — 功能：每个交互式（TUI）主会话建一个翻译器，持有它的翻译单元、跟踪的块、翻译框和进行中的请求；子代理、print 和 RPC 模式不做任何事，也不往会话、模型请求或压缩输入里写任何内容。时机：`session_start` 和 `session_switch` 时创建，`session_shutdown` 时销毁。实例：`index.ts` 中的 `ctx.mode === "tui" && ctx.agent.kind === "main" ? createSession(pi, ctx) : undefined`。
+  - 会话范围 — 功能：每个交互式（TUI）主会话建一个翻译器，持有它的翻译单元、跟踪的块、翻译框和进行中的请求；子代理、print 和 RPC 模式不做任何事，也不往会话、模型请求或压缩输入里写任何内容。时机：`session_start` 和 `session_switch` 时创建，`session_shutdown` 时销毁。实例：`index.ts` 中的 `ctx.mode === "tui" && ctx.agent.kind === "main" ? createSession(host, ctx) : undefined`。
   - 行派发 — 功能：thinking 的一行定稿（增量补全了该行，或块结束）且该块至少画过一次后才送去翻译，隐藏的 thinking 不会发往任何地方。时机：`message_update`（thinking 增量、`thinking_end`）、`message_end`，以及块的第一次绘制。实例：流式输出的 `Let me check the hook order first.` 在换行到达时派发。
   - 行过滤 — 功能：去掉行内代码后，拉丁字母多于 CJK 字符的行才翻译，标识符、路径和命令不会让中文行被当成外文。时机：每个定稿行派发前。实例：`` Read `src/session.ts` first `` 会翻译；`` 先读 `src/session.ts` 再改 `` 不会。
   - 行键与翻译单元 — 功能：以去掉结尾 `.`、`...` 或 `…` 的行文本作为翻译的键，prose-only 改写和逐帧显示共用同一次请求；相同的行共用一个单元。时机：派发和每次绘制时。实例：`lineKey("Checking the config...")` → `Checking the config`。
