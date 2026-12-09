@@ -2,9 +2,10 @@
 
 `@oh-my-pi/*` 永远跟最新发布版，不问、不讨论、不保留旧版兼容。
 
-宿主会自更新，插件在运行时永远对着用户机器上的那一版；`devDependencies` 落后只会让类型检查和
-`tests/thinking-translator.test.ts` 里那两条运行宿主 `formatThinkingForDisplay` 与 `buildDisplayMessage`
-的契约测试对着一个不再运行的版本作证。
+宿主会自更新，插件在运行时永远对着用户机器上的那一版；`devDependencies` 落后只会让类型检查和所有加载宿主代码的
+测试对着一个不再运行的版本作证：`tests/thinking-translator.test.ts` 里运行 `formatThinkingForDisplay` 与
+`buildDisplayMessage` 的两条契约测试、`tests/host-internals.test.ts` 的导出探针、走真实 `ModelRegistry` 与
+`streamSimple` 的翻译与会话测试，以及启动 `node_modules/.bin/omp` 的 `tests/context-boundary-trace.test.ts`。
 
 发现版本落后时直接执行，不必确认：
 
