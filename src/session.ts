@@ -4,10 +4,10 @@
  */
 import type {
 	AssistantThinkingRenderContext,
-	ExtensionAPI,
 	ExtensionContext,
 	MessageEndEvent,
 	MessageUpdateEvent,
+	Settings,
 } from "@oh-my-pi/pi-coding-agent";
 import { cfgModelRoles } from "@oh-my-pi/pi-coding-agent/config/model-settings";
 import { cfgExpandThinkingBlocks, cfgProseOnlyThinking, cfgRetryFallbackChains } from "@oh-my-pi/pi-coding-agent/session/settings";
@@ -18,17 +18,27 @@ import { createLateNotifier } from "./late-notify.ts";
 import { latinLines, lineKey, shouldTranslateLine } from "./lines.ts";
 import { type BlockRenderer, type CellSource, createBlockRenderer } from "./renderer.ts";
 import { type RoleBinding, resolveChain, roleBinding } from "./role.ts";
-import { readSettings, sameSettings, type TranslatorSettings } from "./settings.ts";
+import { sameSettings, type TranslatorSettings } from "./settings.ts";
 import { type TranslateDeps, type TranslationCell, translateLine } from "./translate.ts";
 
 const MAX_TRACKED_BLOCKS = 32;
 
+export type SessionHost = Readonly<{
+	settings: Settings;
+	log(event: string, data: Record<string, unknown>): void;
+	now(): number;
+	readSettings(cwd: string): Promise<TranslatorSettings>;
+}>;
+
+export type SessionContext = Pick<ExtensionContext, "cwd" | "modelRegistry" | "setTimeout" | "clearTimer"> &
+	Readonly<{ ui: Pick<ExtensionContext["ui"], "notify"> }>;
+
 export type TranslatorSession = Readonly<{
 	render(context: AssistantThinkingRenderContext): JSXNode | undefined;
-	agentStart(ctx: ExtensionContext): void;
-	messageStart(ctx: ExtensionContext): void;
-	messageUpdate(event: MessageUpdateEvent, ctx: ExtensionContext): void;
-	messageEnd(event: MessageEndEvent, ctx: ExtensionContext): void;
+	agentStart(ctx: SessionContext): void;
+	messageStart(ctx: SessionContext): void;
+	messageUpdate(event: MessageUpdateEvent, ctx: SessionContext): void;
+	messageEnd(event: MessageEndEvent, ctx: SessionContext): void;
 	dispose(): void;
 }>;
 
@@ -36,9 +46,7 @@ export function cellKeyPrefix(binding: RoleBinding, targetLanguage: string): str
 	return `${binding.primary}\u0000${binding.fallbacks.join("\u0001")}\u0000${targetLanguage}\u0000`;
 }
 
-export function createSession(pi: ExtensionAPI, initialContext: ExtensionContext): TranslatorSession {
-	const host = pi.pi.settings;
-	const log = (event: string, data: Record<string, unknown>): void => pi.logger.debug(`thinking-translator: ${event}`, data);
+export function createSession({ settings: host, log, now, readSettings }: SessionHost, initialContext: SessionContext): TranslatorSession {
 	let ctx = initialContext;
 	let disposed = false;
 	const controller = new AbortController();
@@ -59,6 +67,7 @@ export function createSession(pi: ExtensionAPI, initialContext: ExtensionContext
 
 	const late = createLateNotifier({
 		notify: (text) => ctx.ui.notify(text, "info"),
+		now,
 		setTimeout: (callback, ms) => ctx.setTimeout(callback, ms),
 		clearTimer: (timer) => ctx.clearTimer(timer),
 		log,
@@ -171,7 +180,7 @@ export function createSession(pi: ExtensionAPI, initialContext: ExtensionContext
 	}
 
 	function reloadSettings(cwd: string): void {
-		void readSettings(pi.logger, cwd).then((next) => {
+		void readSettings(cwd).then((next) => {
 			if (disposed) return;
 			const previous = settings;
 			settings = next;

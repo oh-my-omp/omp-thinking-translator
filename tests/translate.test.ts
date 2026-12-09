@@ -176,7 +176,7 @@ test("a cancelled line returns nothing and asks no further model, wherever the c
 	const streaming = new AbortController();
 	script = (request) =>
 		request.model === "first"
-			? { kind: "hold", deltas: ["半句译文"], opened: () => streaming.abort() }
+			? { kind: "hold", deltas: ["半句译文"], opened: () => streaming.abort(), cancelled: () => undefined }
 			: { kind: "text", text: SECOND_TRANSLATION };
 	const midStream = await run({ controller: streaming });
 	assert.equal(midStream.outcome, undefined);
