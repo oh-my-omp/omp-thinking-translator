@@ -10,7 +10,7 @@ export type Reply =
 	| { readonly kind: "text"; readonly text: string; readonly thinking?: string }
 	| { readonly kind: "deltas"; readonly deltas: readonly string[] }
 	| { readonly kind: "error"; readonly status: number; readonly message: string }
-	| { readonly kind: "hold"; readonly deltas: readonly string[]; readonly opened: () => void };
+	| { readonly kind: "hold"; readonly deltas: readonly string[]; readonly opened: () => void; readonly cancelled: () => void };
 
 export type ScriptedProvider = Readonly<{
 	baseUrl: string;
@@ -91,6 +91,7 @@ function respond(reply: Reply, model: string, turn: number): Response {
 					controller.enqueue(encoder.encode(opening));
 					queueMicrotask(reply.opened);
 				},
+				cancel: reply.cancelled,
 			});
 			return new Response(stream, { headers: SSE_HEADERS });
 		}
@@ -119,6 +120,27 @@ export function startScriptedProvider(script: (request: ProviderRequest) => Repl
 		requests,
 		stop: () => server.stop(true),
 	};
+}
+
+const PROMPT_SOURCE = /SOURCE_TEXT_BEGIN\n([\s\S]*)\nSOURCE_TEXT_END/;
+
+function textOf(content: unknown): string {
+	if (typeof content === "string") return content;
+	if (!Array.isArray(content)) return "";
+	return content
+		.map((part: unknown) => (typeof part === "object" && part !== null && "text" in part && typeof part.text === "string" ? part.text : ""))
+		.join("");
+}
+
+export function promptSource(body: string): string | undefined {
+	const parsed: unknown = JSON.parse(body);
+	if (typeof parsed !== "object" || parsed === null || !("messages" in parsed) || !Array.isArray(parsed.messages)) return undefined;
+	for (const message of parsed.messages) {
+		const content: unknown = typeof message === "object" && message !== null && "content" in message ? message.content : undefined;
+		const source = PROMPT_SOURCE.exec(textOf(content))?.[1];
+		if (source !== undefined) return source;
+	}
+	return undefined;
 }
 
 export type ModelSpecLine = Readonly<{ id: string; reasoning: boolean }>;

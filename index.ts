@@ -1,13 +1,20 @@
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { tr } from "./omomp-shared/i18n.ts";
-import { createSession, type TranslatorSession } from "./src/session.ts";
+import { createSession, type SessionHost, type TranslatorSession } from "./src/session.ts";
+import { readSettings } from "./src/settings.ts";
 import { showStatus } from "./src/status.ts";
 
 export default function thinkingTranslator(pi: ExtensionAPI): void {
+	const host: SessionHost = {
+		settings: pi.pi.settings,
+		log: (event, data) => pi.logger.debug(`thinking-translator: ${event}`, data),
+		now: () => performance.now(),
+		readSettings: (cwd) => readSettings(pi.logger, cwd),
+	};
 	let session: TranslatorSession | undefined;
 	const start = (ctx: ExtensionContext): void => {
 		session?.dispose();
-		session = ctx.mode === "tui" && ctx.agent.kind === "main" ? createSession(pi, ctx) : undefined;
+		session = ctx.mode === "tui" && ctx.agent.kind === "main" ? createSession(host, ctx) : undefined;
 	};
 
 	pi.registerAssistantThinkingRenderer((context) => session?.render(context));

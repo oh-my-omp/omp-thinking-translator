@@ -28,6 +28,7 @@ export function buildLateRows(
 
 export type LateNotifierDeps = Readonly<{
 	notify(text: string): void;
+	now(): number;
 	setTimeout(callback: () => void, ms: number): Timer;
 	clearTimer(timer: Timer): void;
 	log(event: string, data: Record<string, unknown>): void;
@@ -47,7 +48,7 @@ export function createLateNotifier(deps: LateNotifierDeps): LateNotifier {
 	let lastGeneration: number | undefined;
 
 	const flush = (): void => {
-		const now = performance.now();
+		const now = deps.now();
 		const dueCount = queue.findIndex(({ dueAt }) => dueAt > now);
 		const due = queue.splice(0, dueCount === -1 ? queue.length : dueCount);
 		if (due.length === 0) return;
@@ -72,13 +73,13 @@ export function createLateNotifier(deps: LateNotifierDeps): LateNotifier {
 				flush();
 				schedule();
 			},
-			Math.max(1, Math.ceil(head.dueAt - performance.now())),
+			Math.max(1, Math.ceil(head.dueAt - deps.now())),
 		);
 	};
 
 	return {
 		enqueue(thinkingIndex, cell, text) {
-			queue.push({ thinkingIndex, text, cell, dueAt: performance.now() + DEBOUNCE_MS });
+			queue.push({ thinkingIndex, text, cell, dueAt: deps.now() + DEBOUNCE_MS });
 			schedule();
 		},
 		noteMounted() {

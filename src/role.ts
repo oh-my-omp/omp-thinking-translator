@@ -47,7 +47,7 @@ export function bindingProviders(binding: RoleBinding): string[] {
 
 export async function resolveChain(
 	settings: Settings,
-	ctx: ExtensionContext,
+	ctx: Pick<ExtensionContext, "modelRegistry">,
 	discover: (providers: readonly string[]) => Promise<void>,
 ): Promise<Candidate[]> {
 	const binding = roleBinding(settings);
