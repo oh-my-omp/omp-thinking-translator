@@ -19,6 +19,7 @@ export type ScriptedProvider = Readonly<{
 }>;
 
 export const PROVIDER = "harness";
+export const OBSERVE_PATH = "/observe";
 
 const encoder = new TextEncoder();
 
@@ -98,7 +99,10 @@ function respond(reply: Reply, model: string, turn: number): Response {
 	}
 }
 
-export function startScriptedProvider(script: (request: ProviderRequest) => Reply): ScriptedProvider {
+export function startScriptedProvider(
+	script: (request: ProviderRequest) => Reply,
+	observe: (record: unknown) => void = () => undefined,
+): ScriptedProvider {
 	const requests: ProviderRequest[] = [];
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
@@ -108,6 +112,10 @@ export function startScriptedProvider(script: (request: ProviderRequest) => Repl
 			if (request.method !== "POST") return new Response("not found", { status: 404 });
 			const body = await request.text();
 			const parsed: unknown = JSON.parse(body);
+			if (new URL(request.url).pathname === OBSERVE_PATH) {
+				observe(parsed);
+				return new Response(null, { status: 204 });
+			}
 			const model =
 				typeof parsed === "object" && parsed !== null && "model" in parsed && typeof parsed.model === "string" ? parsed.model : "";
 			const entry = { model, body };
