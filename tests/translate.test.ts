@@ -2,18 +2,19 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { Settings } from "@oh-my-pi/pi-coding-agent";
 import { LANGUAGE_ENV } from "../omomp-shared/i18n.ts";
+import { SCRIPTED_PROVIDER } from "../omomp-shared/omp-trace.ts";
 import type { Candidate } from "../src/role.ts";
 import { type TranslateDeps, type TranslationOutcome, translateLine } from "../src/translate.ts";
-import { localModels, PROVIDER, type ProviderRequest, type Reply, startScriptedProvider } from "./support/scripted-provider.ts";
+import { localModels, type ProviderRequest, type Reply, startFaultProvider } from "./support/fault-provider.ts";
 
 process.env[LANGUAGE_ENV] = "en";
 
 const SOURCE = "Let me check the session settings before wiring the renderer.";
 const SECOND_TRANSLATION = "让我先检查会话设置，再接上渲染器。";
-const LOCAL_AUTH = { apiKey: "scripted-provider" };
+const LOCAL_AUTH = { apiKey: "fault-provider" };
 
 let script: (request: ProviderRequest) => Reply = () => ({ kind: "text", text: SECOND_TRANSLATION });
-const provider = startScriptedProvider((request) => script(request));
+const provider = startFaultProvider((request) => script(request));
 const models = await localModels(
 	provider.baseUrl,
 	[
@@ -29,8 +30,8 @@ after(async () => {
 });
 
 function candidate(id: string): Candidate {
-	const model = models.registry.find(PROVIDER, id);
-	assert.ok(model, `${PROVIDER}/${id} is in the local models.yml`);
+	const model = models.registry.find(SCRIPTED_PROVIDER, id);
+	assert.ok(model, `${SCRIPTED_PROVIDER}/${id} is in the local models.yml`);
 	return { model, reasoning: {} };
 }
 
@@ -104,8 +105,8 @@ test("a credentials failure skips only that model, and is named in the final err
 	assert.deepEqual(allLocked.outcome, {
 		status: "error",
 		error:
-			"harness/first: Failed to get translator model credentials: keychain locked; harness/second: Failed to get translator model credentials: keychain locked",
-		models: ["harness/first", "harness/second"],
+			"scripted/first: Failed to get translator model credentials: keychain locked; scripted/second: Failed to get translator model credentials: keychain locked",
+		models: ["scripted/first", "scripted/second"],
 	});
 	assert.deepEqual(allLocked.called, []);
 	assert.deepEqual(allLocked.slept, [500, 2000, 6000]);
@@ -116,8 +117,8 @@ test("when every model fails each round, the line backs off 500, 2000 and 6000 m
 	const { outcome, called, slept, resolved } = await run();
 	assert.equal(outcome?.status, "error");
 	assert.ok(outcome?.status === "error");
-	assert.deepEqual(outcome.models, ["harness/first", "harness/second"]);
-	assert.match(outcome.error, /^harness\/first: .*first rejected the request.*; harness\/second: .*second rejected the request/);
+	assert.deepEqual(outcome.models, ["scripted/first", "scripted/second"]);
+	assert.match(outcome.error, /^scripted\/first: .*first rejected the request.*; scripted\/second: .*second rejected the request/);
 	assert.deepEqual(slept, [500, 2000, 6000]);
 	assert.equal(resolved, 4);
 	assert.deepEqual(called, ["first", "second", "first", "second", "first", "second", "first", "second"]);

@@ -4,12 +4,11 @@ import path from "node:path";
 import test from "node:test";
 import {
 	modelsYaml,
-	OBSERVE_PATH,
-	PROVIDER,
 	type ProviderRequest,
-	type Reply,
+	SCRIPTED_PROVIDER,
+	type ScriptedTurn,
 	startScriptedProvider,
-} from "./support/scripted-provider.ts";
+} from "../omomp-shared/omp-trace.ts";
 
 const REPO = path.resolve(import.meta.dir, "..");
 const OMP = path.join(REPO, "node_modules", ".bin", "omp");
@@ -43,12 +42,12 @@ function observation(record: unknown): Observation | undefined {
 
 const isCompaction = (request: ProviderRequest): boolean => request.body.includes("<conversation>");
 
-function script(request: ProviderRequest): Reply {
-	if (request.model === "translator") return { kind: "text", text: SENTINEL };
-	if (isCompaction(request)) return { kind: "text", text: `Summary of ${request.body}` };
-	if (request.body.includes(SECOND)) return { kind: "text", text: "Second answer." };
-	if (request.body.includes(FIRST)) return { kind: "text", text: "First answer.", thinking: THINKING.join("\n") };
-	return { kind: "text", text: "OK." };
+function reply(request: ProviderRequest): ScriptedTurn | undefined {
+	if (request.model === "translator") return { text: SENTINEL };
+	if (isCompaction(request)) return { text: `Summary of ${request.body}` };
+	if (request.body.includes(SECOND)) return { text: "Second answer." };
+	if (request.body.includes(FIRST)) return { text: "First answer.", thinking: THINKING.join("\n") };
+	return undefined;
 }
 
 function childEnv(observer: string, leak: boolean): Record<string, string> {
@@ -75,7 +74,6 @@ async function traceSession(leak: boolean): Promise<Trace> {
 	const root = await mkdtemp(path.join("/tmp", "omp-thinking-translator-trace-"));
 	const agentDir = path.join(root, "agent");
 	const cwd = path.join(root, "work");
-	const observations: Observation[] = [];
 	const waiters = new Set<Readonly<{ holds: () => boolean; resolve: () => void }>>();
 	let failure: Error | undefined;
 	const failed = new Set<(error: Error) => void>();
@@ -86,11 +84,8 @@ async function traceSession(leak: boolean): Promise<Trace> {
 				waiter.resolve();
 			}
 	};
-	const provider = startScriptedProvider(script, (record) => {
-		const parsed = observation(record);
-		if (parsed !== undefined) observations.push(parsed);
-		changed();
-	});
+	const provider = startScriptedProvider({ kind: "dynamic", reply });
+	const observations = (): Observation[] => provider.observations.flatMap((record) => observation(record) ?? []);
 	let screen = "";
 	const decoder = new TextDecoder();
 	let proc: Bun.Subprocess | undefined;
@@ -98,10 +93,7 @@ async function traceSession(leak: boolean): Promise<Trace> {
 		await mkdir(cwd);
 		await Bun.write(
 			path.join(agentDir, "models.yml"),
-			modelsYaml(provider.baseUrl, [
-				{ id: "main", reasoning: true },
-				{ id: "translator", reasoning: false },
-			]),
+			modelsYaml(provider.baseUrl, [{ id: "main", reasoning: true }, { id: "translator" }]),
 		);
 		await Bun.write(
 			path.join(agentDir, "config.yml"),
@@ -111,13 +103,13 @@ async function traceSession(leak: boolean): Promise<Trace> {
 				spelling: { autocomplete: "off" },
 				composer: { predictions: false },
 				compaction: { keepRecentTokens: 1, remoteEnabled: false },
-				modelRoles: { default: `${PROVIDER}/main`, "omp-thinking-translator": `${PROVIDER}/translator` },
+				modelRoles: { default: `${SCRIPTED_PROVIDER}/main`, "omp-thinking-translator": `${SCRIPTED_PROVIDER}/translator` },
 			})}\n`,
 		);
 		const extensions = ["-e", path.join(REPO, "index.ts"), ...(leak ? ["-e", LEAK_PROBE] : []), "-e", OBSERVER];
-		proc = Bun.spawn([OMP, "--no-extensions", ...extensions, "--no-title", "--offline", "--model", `${PROVIDER}/main`], {
+		proc = Bun.spawn([OMP, "--no-extensions", ...extensions, "--no-title", "--offline", "--model", `${SCRIPTED_PROVIDER}/main`], {
 			cwd,
-			env: { ...childEnv(`${provider.baseUrl}${OBSERVE_PATH}`, leak), PI_CODING_AGENT_DIR: agentDir },
+			env: { ...childEnv(provider.observeUrl, leak), PI_CODING_AGENT_DIR: agentDir },
 			terminal: {
 				cols: 160,
 				rows: 50,
@@ -145,7 +137,7 @@ async function traceSession(leak: boolean): Promise<Trace> {
 				failed.delete(reject);
 			});
 		};
-		const seen = (event: string): number => observations.filter((observed) => observed.event === event).length;
+		const seen = (event: string): number => observations().filter((observed) => observed.event === event).length;
 		const occurrences = (text: string): number => screen.split(text).length - 1;
 		const submit = async (text: string): Promise<void> => {
 			const before = occurrences(text);
@@ -175,8 +167,8 @@ async function traceSession(leak: boolean): Promise<Trace> {
 				.map((request) => request.body)
 				.join("\n"),
 			jsonl: await sessionJsonl(agentDir),
-			messagesToSummarize: observations.find((observed) => observed.event === "session_before_compact")?.payload ?? "",
-			summary: observations.find((observed) => observed.event === "session_compact")?.payload ?? "",
+			messagesToSummarize: observations().find((observed) => observed.event === "session_before_compact")?.payload ?? "",
+			summary: observations().find((observed) => observed.event === "session_compact")?.payload ?? "",
 		};
 	} finally {
 		if (proc !== undefined) {
