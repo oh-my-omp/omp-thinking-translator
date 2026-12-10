@@ -3,32 +3,28 @@ import test, { after } from "node:test";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai";
 import { type AssistantThinkingRenderContext, type MessageEndEvent, type MessageUpdateEvent, Settings } from "@oh-my-pi/pi-coding-agent";
 import { cfgModelRoles } from "@oh-my-pi/pi-coding-agent/config/model-settings";
+import { createNoOpUIContext } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/noop-ui-context";
 import { cfgProseOnlyThinking, cfgRetryFallbackChains } from "@oh-my-pi/pi-coding-agent/session/settings";
 import { formatThinkingForDisplay } from "@oh-my-pi/pi-coding-agent/session/transcript/thinking-display";
 import { isUiNode, type UiNode } from "@oh-my-pi/pi-tui";
+import { stubExtensionContext } from "../omomp-shared/host-stub.ts";
 import { LANGUAGE_ENV } from "../omomp-shared/i18n.ts";
+import { SCRIPTED_PROVIDER } from "../omomp-shared/omp-trace.ts";
 import { createSession, type SessionContext, type TranslatorSession } from "../src/session.ts";
 import { DEFAULT_SETTINGS, type TranslatorSettings } from "../src/settings.ts";
-import {
-	localModels,
-	PROVIDER,
-	type ProviderRequest,
-	promptSource,
-	type Reply,
-	startScriptedProvider,
-} from "./support/scripted-provider.ts";
+import { localModels, type ProviderRequest, promptSource, type Reply, startFaultProvider } from "./support/fault-provider.ts";
 
 process.env[LANGUAGE_ENV] = "en";
 
 const ROLE = "omp-thinking-translator";
-const BOUND = { modelRoles: { [ROLE]: `${PROVIDER}/translator-a` } };
+const BOUND = { modelRoles: { [ROLE]: `${SCRIPTED_PROVIDER}/translator-a` } };
 const UNBOUND_NOTICE = "thinking-translator: bind the @omp-thinking-translator model role in /model to translate thinking";
 
 const translated = (line: string): string => `中译：${line}`;
-const translateEverything = (request: ProviderRequest): Reply => ({ kind: "text", text: translated(promptSource(request.body) ?? "") });
+const translateEverything = (request: ProviderRequest): Reply => ({ kind: "text", text: translated(promptSource(request) ?? "") });
 
 let script = translateEverything;
-const provider = startScriptedProvider((request) => script(request));
+const provider = startFaultProvider((request) => script(request));
 const models = await localModels(
 	provider.baseUrl,
 	[
@@ -160,18 +156,18 @@ function harness({ overrides = {}, plugin = {}, onLog }: HarnessOptions = {}): H
 	let current: TranslatorSettings = { ...DEFAULT_SETTINGS, ...plugin };
 	let loading: Promise<TranslatorSettings> = Promise.resolve(current);
 	const since = provider.requests.length;
-	const ctx: SessionContext = {
+	const ui = createNoOpUIContext(() => false);
+	ui.notify = (message, level) => {
+		notes.push({ message, level });
+		changed();
+	};
+	const ctx = stubExtensionContext({
 		cwd: "/tmp",
 		modelRegistry: models.registry,
 		setTimeout: clock.setTimeout,
 		clearTimer: clock.clearTimer,
-		ui: {
-			notify(message, level) {
-				notes.push({ message, level });
-				changed();
-			},
-		},
-	};
+		ui,
+	});
 	let session: TranslatorSession | undefined;
 	session = createSession(
 		{
@@ -227,7 +223,7 @@ function harness({ overrides = {}, plugin = {}, onLog }: HarnessOptions = {}): H
 		sources: () =>
 			provider.requests
 				.slice(since)
-				.map((request) => promptSource(request.body))
+				.map((request) => promptSource(request))
 				.filter((source) => source !== undefined),
 	};
 }
@@ -242,8 +238,8 @@ function assistant(thinking: string): AssistantMessage {
 	return {
 		role: "assistant",
 		content: [{ type: "thinking", thinking }],
-		api: "anthropic-messages",
-		provider: PROVIDER,
+		api: "openai-completions",
+		provider: SCRIPTED_PROVIDER,
 		model: "main",
 		usage: {
 			input: 0,
@@ -357,7 +353,7 @@ test("a changed fallback chain re-dispatches drawn blocks, and turning prose-onl
 	await h.when(() => h.count("done") === 2);
 	assert.deepEqual(h.sources().sort(), ["Check the helper first...", "Then run it."]);
 
-	cfgRetryFallbackChains.override(h.settings, { [ROLE]: [`${PROVIDER}/translator-b`] });
+	cfgRetryFallbackChains.override(h.settings, { [ROLE]: [`${SCRIPTED_PROVIDER}/translator-b`] });
 	await h.when(() => h.count("done") === 4);
 	assert.deepEqual(h.sources().slice(2).sort(), ["Check the helper first...", "Then run it."]);
 
@@ -401,7 +397,7 @@ test("enabled: false translates nothing, stays silent even when unbound, and tak
 
 test("a failed line shows only in its own cell after the back-off, and each failing model set is announced once", async () => {
 	script = (request) => {
-		const source = promptSource(request.body) ?? "";
+		const source = promptSource(request) ?? "";
 		return source.startsWith("Broken")
 			? { kind: "error", status: 400, message: "translator rejected the line" }
 			: translateEverything(request);
@@ -417,18 +413,18 @@ test("a failed line shows only in its own cell after the back-off, and each fail
 		const rows = (view.draw(raw) ?? "").split("\n\n");
 		assert.equal(rows.length, 3);
 		assert.equal(rows[0], translated("Good line."));
-		for (const row of rows.slice(1)) assert.ok(row.startsWith("Translation failed: harness/translator-a: 400 "), row);
+		for (const row of rows.slice(1)) assert.ok(row.startsWith("Translation failed: scripted/translator-a: 400 "), row);
 		assert.equal(h.notes.length, 1);
 		assert.equal(h.notes[0]?.level, "warning");
-		assert.ok(h.notes[0]?.message.startsWith("Thinking translation failed: harness/translator-a: 400 "));
+		assert.ok(h.notes[0]?.message.startsWith("Thinking translation failed: scripted/translator-a: 400 "));
 		assert.ok(h.notes[0]?.message.includes("translator rejected the line"));
 
-		cfgRetryFallbackChains.override(h.settings, { [ROLE]: [`${PROVIDER}/translator-b`] });
+		cfgRetryFallbackChains.override(h.settings, { [ROLE]: [`${SCRIPTED_PROVIDER}/translator-b`] });
 		await backOff(h, 2);
 		await h.when(() => h.count("translateError") === 4);
 		await drain();
 		assert.equal(h.notes.length, 2);
-		assert.match(h.notes[1]?.message ?? "", /^Thinking translation failed: harness\/translator-a: 400 .*; harness\/translator-b: 400 /);
+		assert.match(h.notes[1]?.message ?? "", /^Thinking translation failed: scripted\/translator-a: 400 .*; scripted\/translator-b: 400 /);
 	} finally {
 		script = translateEverything;
 	}
@@ -556,7 +552,7 @@ test("dispose cancels in-flight requests and back-off timers, stops settings lis
 	let opened = false;
 	let cancelled = false;
 	script = (request) => {
-		if (promptSource(request.body) !== "Held line.") return { kind: "error", status: 400, message: "rejected" };
+		if (promptSource(request) !== "Held line.") return { kind: "error", status: 400, message: "rejected" };
 		return {
 			kind: "hold",
 			deltas: ["半句"],
@@ -590,7 +586,7 @@ test("dispose cancels in-flight requests and back-off timers, stops settings lis
 
 		const { promise: heard, resolve } = Promise.withResolvers<void>();
 		const stop = cfgModelRoles.listen(h.settings, () => resolve());
-		cfgModelRoles.override(h.settings, { [ROLE]: `${PROVIDER}/translator-b` });
+		cfgModelRoles.override(h.settings, { [ROLE]: `${SCRIPTED_PROVIDER}/translator-b` });
 		await heard;
 		stop();
 		assert.equal(h.count("activate"), 1);

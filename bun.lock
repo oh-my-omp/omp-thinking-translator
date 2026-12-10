@@ -6,6 +6,7 @@
       "name": "omp-thinking-translator",
       "devDependencies": {
         "@biomejs/biome": "latest",
+        "@oh-my-pi/omptype": "latest",
         "@oh-my-pi/pi-ai": "latest",
         "@oh-my-pi/pi-coding-agent": "latest",
         "@oh-my-pi/pi-tui": "latest",
