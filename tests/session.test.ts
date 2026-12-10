@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai";
-import { emptyUsage } from "@oh-my-pi/pi-ai/images/shared";
 import { type AssistantThinkingRenderContext, type MessageEndEvent, type MessageUpdateEvent, Settings } from "@oh-my-pi/pi-coding-agent";
 import { cfgModelRoles } from "@oh-my-pi/pi-coding-agent/config/model-settings";
 import { cfgProseOnlyThinking, cfgRetryFallbackChains } from "@oh-my-pi/pi-coding-agent/session/settings";
@@ -246,7 +245,14 @@ function assistant(thinking: string): AssistantMessage {
 		api: "anthropic-messages",
 		provider: PROVIDER,
 		model: "main",
-		usage: emptyUsage(),
+		usage: {
+			input: 0,
+			output: 0,
+			cacheRead: 0,
+			cacheWrite: 0,
+			totalTokens: 0,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+		},
 		stopReason: "stop",
 		timestamp: 0,
 	};
