@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-12
+
 ### Fixed
 
 - In a plain terminal, translated thinking lines are drawn like omp's own thinking text (the same Markdown rendering, `thinkingText` color, italics and inset) under a muted heading, with failed lines in the error color; before, they were drawn in the assistant prose style and could not be told apart from the reply.
