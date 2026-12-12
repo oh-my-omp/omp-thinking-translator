@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
 import type { AssistantThinkingRenderContext } from "@oh-my-pi/pi-coding-agent";
-import { isUiNode, setNativeRenderingForTest, type UiKind, type UiNode } from "@oh-my-pi/pi-tui";
+import "@oh-my-pi/pi-coding-agent/ui/styles/messages/assistant";
+import { setTightLayout } from "@oh-my-pi/pi-coding-agent/ui/styles/terminal-padding";
+import { isUiNode, type JSXNode, jsx, setNativeRenderingForTest, type UiKind, type UiNode } from "@oh-my-pi/pi-tui";
+import { renderBlock } from "@oh-my-pi/pi-tui/term/render";
+import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { LANGUAGE_ENV } from "../omomp-shared/i18n.ts";
 import { lineKey } from "../src/lines.ts";
 import { createBlockRenderer } from "../src/renderer.ts";
@@ -11,9 +15,17 @@ process.env[LANGUAGE_ENV] = "en";
 
 const PREFIX = "binding\u0000";
 
-afterEach(() => setNativeRenderingForTest(false));
+afterEach(() => {
+	setNativeRenderingForTest(false);
+	setTightLayout(false);
+});
 
-function fixture(lines: Readonly<Record<string, TranslationProgress>>, expand: boolean) {
+function fixture(
+	lines: Readonly<Record<string, TranslationProgress>>,
+	expand: boolean,
+	tight = false,
+	text = Object.keys(lines).join("\n"),
+) {
 	const cells = new Map<string, TranslationCell>();
 	for (const [line, progress] of Object.entries(lines)) cells.set(PREFIX + lineKey(line), { progress, painted: false });
 	const renderer = createBlockRenderer({
@@ -23,17 +35,18 @@ function fixture(lines: Readonly<Record<string, TranslationProgress>>, expand: b
 			cell.painted = true;
 		},
 		expandThinkingBlocks: () => expand,
+		tightLayout: () => tight,
 	});
 	let requests = 0;
 	const context: AssistantThinkingRenderContext = {
 		contentIndex: 0,
 		thinkingIndex: 1,
-		text: Object.keys(lines).join("\n"),
+		text,
 		requestRender: () => {
 			requests++;
 		},
 	};
-	const output = renderer.render(context);
+	const output = renderer.render(context, currentTheme());
 	assert.ok(isUiNode(output));
 	return { root: output, requests: () => requests };
 }
@@ -72,7 +85,7 @@ test("toggling a finished block under native rendering flips its collapsed state
 	assert.equal(requests(), 0);
 });
 
-test("native rendering folds by the host setting while terminal rendering stays unfolded with thinking-styled rows", () => {
+test("native rendering folds by the host setting while terminal rendering stays unfolded", () => {
 	setNativeRenderingForTest(true);
 	const live = as(
 		fixture({ "First line.": { status: "done", translation: "第一行" }, "Second line.": { status: "pending" } }, false).root,
@@ -123,25 +136,51 @@ test("native rendering produces a section with muted heading and cleaned markdow
 	assert.equal(child(section, "body", "md").props().text, "第一   行\n\nTranslation failed: rate limited now");
 });
 
-test("terminal rendering draws a muted heading, dim rail, thinking-styled translations, error-styled failures and a trailing spacer", () => {
+const TRANSCRIPT_WIDTH = 72;
+const MARKDOWN = "Check the `config` file and **read** it before *answering*.\nThen compare:\n\n- one side\n- other side\n\nAnswer.";
+
+function transcriptRows(child: JSXNode): readonly string[] {
+	const root = jsx("col", { role: "omp.assistant", children: [child] });
+	assert.ok(isUiNode(root));
+	return renderBlock(root, TRANSCRIPT_WIDTH, { theme: currentTheme() }).rows;
+}
+
+function boxRows(lines: Readonly<Record<string, TranslationProgress>>, tight = false, text?: string): readonly string[] {
+	return transcriptRows(jsx("col", { key: "x0", role: "omp.thinking.extension", children: [fixture(lines, false, tight, text).root] }));
+}
+
+test("terminal rendering draws a translation exactly as omp draws a thinking block of the same text, under a muted heading", () => {
 	setNativeRenderingForTest(false);
-	const col = as(
-		fixture(
-			{
-				"First line.": { status: "done", translation: "第一\t行\u0007" },
-				"Second line.": { status: "error", error: "rate\tlimited\u001b[31m now", models: ["m"] },
-			},
-			false,
-		).root,
-		"col",
+	for (const tight of [false, true]) {
+		setTightLayout(tight);
+		const thinking = transcriptRows(
+			jsx("section", { key: "k0", role: "omp.thinking", children: [jsx("md", { key: "body", text: MARKDOWN })] }),
+		);
+		const lines = Object.fromEntries(
+			MARKDOWN.split("\n")
+				.filter((line) => line !== "")
+				.map((line): [string, TranslationProgress] => [line, { status: "done", translation: line }]),
+		);
+		const box = boxRows(lines, tight, MARKDOWN);
+		assert.ok(thinking.length > 1);
+		assert.equal(Bun.stripANSI(box[0] ?? ""), `${tight ? "" : " "}Thinking translation · Block 2 · 5/5`);
+		assert.ok(box[0]?.startsWith(currentTheme().fgSgr("muted")));
+		assert.deepEqual(box.slice(1, 1 + thinking.length), thinking);
+		assert.deepEqual(box.slice(1 + thinking.length), [""]);
+	}
+});
+
+test("terminal rendering separates translations by a blank row and draws a failed line in the error color", () => {
+	setNativeRenderingForTest(false);
+	const theme = currentTheme();
+	const box = boxRows({
+		"First line.": { status: "done", translation: "第一\t行\u0007" },
+		"Second line.": { status: "error", error: "rate\tlimited\u001b[31m now", models: ["m"] },
+	});
+	assert.deepEqual(
+		box.map((row) => Bun.stripANSI(row).trimEnd()),
+		[" Thinking translation · Block 2 · 2/2", " 第一   行", "", " Translation failed: rate limited now", ""],
 	);
-	assert.deepEqual(child(col, "head", "text").props().spans, [{ t: " Thinking translation · Block 2 · 2/2", s: "muted" }]);
-	const body = child(col, "body", "col");
-	const row0 = child(body, "row-0", "row").children();
-	const row1 = child(body, "row-1", "row").children();
-	assert.deepEqual(as(row0[0], "text").props().spans, [{ t: " ▏ ", s: "dim" }]);
-	assert.deepEqual(as(row0[1], "text").props().spans, [{ t: "第一   行", s: "thinkingText em" }]);
-	assert.deepEqual(as(row1[0], "text").props().spans, [{ t: " ▏ ", s: "dim" }]);
-	assert.deepEqual(as(row1[1], "text").props().spans, [{ t: "Translation failed: rate limited now", s: "error" }]);
-	assert.equal(child(col, "after", "spacer").props().size, "sm");
+	assert.ok(box[1]?.includes(theme.fgSgr("thinkingText")) && box[1].includes("\x1b[3m"));
+	assert.ok(box[3]?.includes(theme.fgSgr("error")) && !box[3].includes("\x1b[3m"));
 });

@@ -4,7 +4,8 @@
 
 ### Fixed
 
-- In terminal TUI mode, translated thinking lines now render in thinking text style (`thinkingText` + italic) with a dim rail, muted heading, and trailing blank line so they stay visually distinct from assistant prose.
+- In a plain terminal, translated thinking lines are drawn like omp's own thinking text (the same Markdown rendering, `thinkingText` color, italics and inset) under a muted heading, with failed lines in the error color; before, they were drawn in the assistant prose style and could not be told apart from the reply.
+- Translated lines keep the thinking's paragraph and list layout, in the terminal and in Tern; before, every translated line was set off by a blank row, so a list or a wrapped paragraph fell apart into separate blocks.
 
 ## [2.0.1] - 2026-12-06
 
@@ -73,8 +74,4 @@
 
 ### Changed
 
-- The package is now an omomp release member: merges to `main` no longer bump the version, a scheduled run publishes `## [Unreleased]
-
-### Fixed
-
-- In terminal TUI mode, translated thinking lines now render in thinking text style (`thinkingText` + italic) with a dim rail, muted heading, and trailing blank line so they stay visually distinct from assistant prose.` to the `release` branch, tag and GitHub Release every day at 02:00 GMT+9, and installs use `#release`.
+- The package is now an omomp release member: merges to `main` no longer bump the version, a scheduled run publishes `## [Unreleased]` to the `release` branch, tag and GitHub Release every day at 02:00 GMT+9, and installs use `#release`.
