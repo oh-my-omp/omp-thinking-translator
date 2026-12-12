@@ -187,6 +187,35 @@ export type TernVerifyContext = CommonVerifyContext & {
 	readonly screen: TernScreen;
 };
 
+/**
+ * How the run's `omp` treats its session. `ephemeral` (the default) passes `--no-session`; `persist` saves the
+ * session under the isolated agent directory; `resume` opens `file` with `--resume=<path>`, `file` taken relative
+ * to the run's `cwd` and required to stay inside the run's temporary directory (a fixture writes it there).
+ */
+export type UiE2eSession =
+	| { readonly kind: "ephemeral" }
+	| { readonly kind: "persist" }
+	| { readonly kind: "resume"; readonly file: string };
+
+/** What a scenario fixture receives: the run's isolated directories, its backend and its loopback endpoints. */
+export type UiE2eFixtureContext = {
+	readonly backend: UiBackend;
+	readonly cwd: string;
+	readonly homeDir: string;
+	readonly agentDir: string;
+	readonly providerBaseUrl: string;
+	readonly observeUrl: string;
+	/** Host environment with the scenario `env` and the runner's isolation variables applied, for subprocesses the fixture starts. */
+	readonly env: Readonly<Record<string, string>>;
+};
+
+/** What a scenario fixture adds to its run; `cleanup` runs once the run ends, before its temporary directory is removed. */
+export type UiE2eFixtureRun = {
+	readonly env?: Readonly<Record<string, string>>;
+	readonly extraArgs?: readonly string[];
+	readonly cleanup?: () => void | Promise<void>;
+};
+
 export type UiE2eScenario = {
 	readonly id: string;
 	readonly covers: readonly UiSurfaceTarget[];
@@ -198,6 +227,9 @@ export type UiE2eScenario = {
 	readonly pluginSettings?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 	readonly extraArgs?: readonly string[];
 	readonly env?: Readonly<Record<string, string>>;
+	readonly session?: UiE2eSession;
+	/** Runs after the runner writes `models.yml`, `config.yml` and `plugin-overrides.json`, before it starts `omp`. */
+	readonly fixture?: (context: UiE2eFixtureContext) => UiE2eFixtureRun | undefined | Promise<UiE2eFixtureRun | undefined>;
 	readonly cols?: number;
 	readonly rows?: number;
 	readonly appearance?: "dark" | "light";
