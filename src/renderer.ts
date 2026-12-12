@@ -17,7 +17,9 @@ export type BlockRenderer = Readonly<{
 	render(context: AssistantThinkingRenderContext): JSXNode | undefined;
 }>;
 
-type BoxView = Readonly<{ completed: number; total: number; rows: readonly string[] }>;
+type BoxRow = Readonly<{ status: TranslationOutcome["status"]; text: string }>;
+
+type BoxView = Readonly<{ completed: number; total: number; rows: readonly BoxRow[] }>;
 
 function node<K extends keyof JSX.IntrinsicElements>(
 	kind: K,
@@ -30,13 +32,58 @@ function displayText(text: string): string {
 	return replaceTabs(sanitizeText(text));
 }
 
-function cellRow(progress: TranslationOutcome): string {
+function cellRow(progress: TranslationOutcome): BoxRow {
 	switch (progress.status) {
 		case "done":
-			return displayText(progress.translation);
+			return { status: "done", text: displayText(progress.translation) };
 		case "error":
-			return `${tr("Translation failed:", "翻译失败：")} ${displayText(progress.error).replace(/\s+/g, " ").slice(0, 80)}`;
+			return {
+				status: "error",
+				text: `${tr("Translation failed:", "翻译失败：")} ${displayText(progress.error).replace(/\s+/g, " ").slice(0, 80)}`,
+			};
 	}
+}
+
+function renderTerminal(heading: string, live: boolean, rows: readonly BoxRow[]): JSXNode {
+	const head = live
+		? node("row", {
+				key: "head",
+				gap: "none",
+				children: [
+					node("text", { basis: 1, shrink: 0, text: " " }),
+					node("spinner", { style: "starburst", role: "omp.thinking.spin" }),
+					node("text", { basis: 1, shrink: 0, text: " " }),
+					node("text", { spans: [{ t: heading, s: "muted" }] }),
+				],
+			})
+		: node("text", { key: "head", spans: [{ t: ` ${heading}`, s: "muted" }] });
+
+	return node("col", {
+		key: "section",
+		role: live ? "omp.thinking.live" : "omp.thinking",
+		gap: "none",
+		children: [
+			head,
+			node("col", {
+				key: "body",
+				gap: "none",
+				children: rows.map((row, index) =>
+					node("row", {
+						key: `row-${index}`,
+						gap: "none",
+						children: [
+							node("text", { basis: 3, shrink: 0, spans: [{ t: " ▏ ", s: "dim" }] }),
+							node("text", {
+								grow: 1,
+								spans: [{ t: row.text, s: row.status === "error" ? "error" : "thinkingText em" }],
+							}),
+						],
+					}),
+				),
+			}),
+			node("spacer", { key: "after", size: "sm" }),
+		],
+	});
 }
 
 export function createBlockRenderer(source: CellSource): BlockRenderer {
@@ -78,7 +125,7 @@ export function createBlockRenderer(source: CellSource): BlockRenderer {
 			const cell = source.cell(key);
 			if (cell) cells.push(cell);
 		}
-		const rows: string[] = [];
+		const rows: BoxRow[] = [];
 		for (const cell of cells) {
 			if (cell.progress.status === "pending") continue;
 			rows.push(cellRow(cell.progress));
@@ -99,6 +146,7 @@ export function createBlockRenderer(source: CellSource): BlockRenderer {
 				`Thinking translation · Block ${context.thinkingIndex + 1} · ${view.completed}/${view.total}`,
 				`思考翻译 · 块 ${context.thinkingIndex + 1} · ${view.completed}/${view.total}`,
 			);
+			if (!nativeRendering()) return renderTerminal(heading, live, view.rows);
 			return node("section", {
 				key: "section",
 				role: live ? "omp.thinking.live" : "omp.thinking",
@@ -114,7 +162,7 @@ export function createBlockRenderer(source: CellSource): BlockRenderer {
 							node("text", { spans: [{ t: heading, s: "muted" }] }),
 						],
 					}),
-					node("md", { key: "body", text: view.rows.join("\n\n") }),
+					node("md", { key: "body", text: view.rows.map((row) => row.text).join("\n\n") }),
 				],
 			});
 		},

@@ -40,7 +40,7 @@ Dispatch is driven by omp events and by a block's first draw, never by rendering
 | `src/translate.ts` | Per-line request loop over the chain, prompt, `SOURCE_TEXT_BEGIN` guard, output cleanup |
 | `src/lines.ts` | Latin gate, line key normalization, line bound helpers |
 | `src/blocks.ts` | Tracked blocks, display text via omp's `formatThinkingForDisplay`, incremental final lines, block resolution |
-| `src/renderer.ts` | One renderer per block returning a pi-tui `section` node; folds only under Tern (`nativeRendering`) |
+| `src/renderer.ts` | One renderer per block returning pi-tui nodes: a collapsible `section` under Tern (`nativeRendering`), and a `col` with muted heading, dim rail, `thinkingText em` rows and trailing spacer in terminal TUI |
 | `src/late-notify.ts` | Late-notification queue and payload building (`lateNotify`) |
 | `src/status.ts` | `/thinking-translator` status report |
 | `tests/thinking-translator.test.ts`, `tests/renderer.test.ts` | Unit tests of the helpers and the box, and contract tests that run omp's thinking display |
@@ -48,7 +48,8 @@ Dispatch is driven by omp events and by a block's first draw, never by rendering
 | `tests/host-internals.test.ts` | Loads every omp export and host member the plugin reaches and probes them, with compile-time type contracts |
 | `tests/context-boundary-contract.test.ts` | TypeScript-checker gate: `index.ts` and `src/` register none of the context-changing hooks |
 | `tests/context-boundary-trace.test.ts`, `tests/fixtures/` | Real omp TUI in a pseudo-terminal against the scripted provider of `omomp-shared/omp-trace.ts`: a drawn translation never reaches later requests, the session file or compaction |
-| `omomp-shared/` | Byte-identical copies of `oh-my-omp/shared` files declared in `omomp-shared.json` (`i18n.ts`, `host-probe.ts`, `host-stub.ts`, `omp-trace.ts`, `biome.base.json`); never edit them |
+| `tests/ui-e2e.suite.ts` | Dual-backend UI E2E suite driven by `shared/e2e.ts`: verifies real omp TUI (VT styled cell grid) and headless Tern GUI (`tree` + `dump` computed styles) for the thinking renderer and `/thinking-translator` command |
+| `omomp-shared/` | Byte-identical copies of `oh-my-omp/shared` files declared in `omomp-shared.json` (`i18n.ts`, `host-probe.ts`, `host-stub.ts`, `omp-trace.ts`, `ui-e2e.ts`, `biome.base.json`); never edit them |
 | `README.md`, `README.zh-CN.md` | User docs in English and Simplified Chinese, kept in step |
 | `TODO.md` | Open work |
 
@@ -61,6 +62,7 @@ bun run check               # bun run lint && bun run typecheck — required bef
 bun run test                # tests/**/*.test.ts, including the omp pseudo-terminal trace
 bun test -t "cell key"      # one test by name substring
 bun ../shared/check.ts --root . --skip-install   # the CI pipeline, from an installed oh-my-omp/shared checkout
+bun ../shared/e2e.ts . --require-tern            # dual-backend UI E2E (AST surface coverage gate + real omp TUI + headless Tern GUI)
 
 # Live omp without installing; --no-extensions keeps an installed copy of this plugin out
 omp --no-extensions -e /absolute/path/to/omp-thinking-translator/index.ts
@@ -89,8 +91,8 @@ omp plugin install https://github.com/oh-my-omp/omp-thinking-translator#release
   - Endpoint state: remote compaction is off and the endpoint keeps no conversation, response chain or prompt cache, so anything a stateful endpoint holds outside omp's requests is invisible to the oracle.
   - Failures and accounting: the endpoint never errors, rate-limits or truncates, so retried main-model requests are not traced; usage is fixed at one prompt and one completion token, so automatic compaction never runs and only `/compact` is covered.
   - Backstop: before a release that touches thinking display, history or compaction, run the real-provider PTY session of the next item once with an Anthropic-messages and once with an OpenAI-Responses main model; after a drawn box, a second turn and `/compact`, the `omp-llm-request-*.json` that `/dump` writes and the session JSONL must hold the English thinking and neither the box title nor a translation. Host-side encoding changes on chat completions are caught by the trace itself after each dependency bump.
-- Not covered by tests: live model calls against real providers, discovery, terminal scrollback and Tern surfaces. Verify those in a real omp PTY session with `--no-extensions -e index.ts` and a `--config` overlay binding the role: send an English prompt with a visible multi-line thinking block, watch the box title reach `done/total`, and read the session's records in `~/.omp/logs/omp.<date>.<pid>.log` (`activate → dispatch → request → done → painted`, `modelFailed` before a fallback).
-- The Tern surface: `tern serve --control <socket>` runs a headless Tern that `tern ctl --control <socket> --file <scenario>` drives (`run`, `type`, `key`, `click`, `plugins expect`, `shot`). Start omp in it with `PI_TUI_TSP_RECORD=<file>` and read the recorded ops of the box's ids; check a folded finished box (`expandThinkingBlocks: false`) still shows its title, and that a later turn leaves earlier boxes intact.
+- Dual-backend UI E2E (`tests/ui-e2e.suite.ts`, run locally via `bun ../shared/e2e.ts . --require-tern`): runs the AST surface coverage gate (`thinking-renderer` + `/thinking-translator` command) and drives real `omp` in both a pseudo-terminal (asserting ANSI cell styles, rail inset, and blank separator against native thinking and assistant prose) and headless `tern serve` (asserting `tree` visibility, `dump` computed color/font-size/rail differentiation in dark and light appearances, and `/thinking-translator` status output).
+- Not covered by local tests: live model calls against real providers, provider discovery, and long terminal scrollback. Verify those in a real omp session with `--no-extensions -e index.ts` and a `--config` overlay binding the role, reading `~/.omp/logs/omp.<date>.<pid>.log` (`activate → dispatch → request → done → painted`, `modelFailed` before a fallback).
 - A failing contract test after a dependency bump means omp changed its thinking display; adapt the plugin, never pin the dependency back.
 
 ## Releases

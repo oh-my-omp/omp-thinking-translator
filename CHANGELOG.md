@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- In terminal TUI mode, translated thinking lines now render in thinking text style (`thinkingText` + italic) with a dim rail, muted heading, and trailing blank line so they stay visually distinct from assistant prose.
+
 ## [2.0.1] - 2026-12-06
 
 ### Fixed
@@ -69,4 +73,8 @@
 
 ### Changed
 
-- The package is now an omomp release member: merges to `main` no longer bump the version, a scheduled run publishes `## [Unreleased]` to the `release` branch, tag and GitHub Release every day at 02:00 GMT+9, and installs use `#release`.
+- The package is now an omomp release member: merges to `main` no longer bump the version, a scheduled run publishes `## [Unreleased]
+
+### Fixed
+
+- In terminal TUI mode, translated thinking lines now render in thinking text style (`thinkingText` + italic) with a dim rail, muted heading, and trailing blank line so they stay visually distinct from assistant prose.` to the `release` branch, tag and GitHub Release every day at 02:00 GMT+9, and installs use `#release`.

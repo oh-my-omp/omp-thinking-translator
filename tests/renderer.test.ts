@@ -35,7 +35,7 @@ function fixture(lines: Readonly<Record<string, TranslationProgress>>, expand: b
 	};
 	const output = renderer.render(context);
 	assert.ok(isUiNode(output));
-	return { section: as(output, "section"), requests: () => requests };
+	return { root: output, requests: () => requests };
 }
 
 function isKind<K extends UiKind>(node: UiNode, kind: K): node is UiNode<K> {
@@ -60,9 +60,10 @@ function toggle(section: UiNode<"section">, collapsed: boolean): void {
 	section.handlers.onToggle(collapsed, { type: "toggle", key: "section", collapsed });
 }
 
-test("toggling a finished block flips its collapsed state without asking the host to redraw", () => {
+test("toggling a finished block under native rendering flips its collapsed state without asking the host to redraw", () => {
 	setNativeRenderingForTest(true);
-	const { section, requests } = fixture({ "First line.": { status: "done", translation: "第一行" } }, false);
+	const { root, requests } = fixture({ "First line.": { status: "done", translation: "第一行" } }, false);
+	const section = as(root, "section");
 	assert.equal(section.props().collapsed, true);
 	toggle(section, false);
 	assert.equal(section.props().collapsed, false);
@@ -71,33 +72,46 @@ test("toggling a finished block flips its collapsed state without asking the hos
 	assert.equal(requests(), 0);
 });
 
-test("an untouched block folds by the existing rule and is collapsible only under native rendering", () => {
+test("native rendering folds by the host setting while terminal rendering stays unfolded with thinking-styled rows", () => {
 	setNativeRenderingForTest(true);
-	const live = fixture({ "First line.": { status: "done", translation: "第一行" }, "Second line.": { status: "pending" } }, false).section;
+	const live = as(
+		fixture({ "First line.": { status: "done", translation: "第一行" }, "Second line.": { status: "pending" } }, false).root,
+		"section",
+	);
 	assert.equal(live.props().role, "omp.thinking.live");
 	assert.equal(live.props().collapsed, false);
 	assert.equal(as(child(live, "head", "row").children()[0], "spinner").props().role, "omp.thinking.spin");
 
-	const expanded = fixture({ "First line.": { status: "done", translation: "第一行" } }, true).section;
+	const expanded = as(fixture({ "First line.": { status: "done", translation: "第一行" } }, true).root, "section");
 	assert.equal(expanded.props().role, "omp.thinking");
 	assert.equal(expanded.props().collapsed, false);
 	assert.equal(expanded.props().collapsible, true);
 
 	setNativeRenderingForTest(false);
-	const terminal = fixture({ "First line.": { status: "done", translation: "第一行" } }, false).section;
-	assert.equal(terminal.props().collapsible, false);
-	assert.equal(terminal.props().collapsed, false);
-	toggle(terminal, true);
-	assert.equal(terminal.props().collapsed, false);
+	const terminalLive = as(
+		fixture({ "First line.": { status: "done", translation: "第一行" }, "Second line.": { status: "pending" } }, false).root,
+		"col",
+	);
+	assert.equal(terminalLive.props().role, "omp.thinking.live");
+	assert.ok(
+		child(terminalLive, "head", "row")
+			.children()
+			.some((node) => node.kind === "spinner"),
+	);
+	assert.equal(child(terminalLive, "after", "spacer").props().size, "sm");
 });
 
-test("the block is a section with a muted heading and a markdown body of cleaned translations", () => {
-	const { section } = fixture(
-		{
-			"First line.": { status: "done", translation: "第一\t行\u0007" },
-			"Second line.": { status: "error", error: "rate\tlimited\u001b[31m now", models: ["m"] },
-		},
-		false,
+test("native rendering produces a section with muted heading and cleaned markdown body", () => {
+	setNativeRenderingForTest(true);
+	const section = as(
+		fixture(
+			{
+				"First line.": { status: "done", translation: "第一\t行\u0007" },
+				"Second line.": { status: "error", error: "rate\tlimited\u001b[31m now", models: ["m"] },
+			},
+			false,
+		).root,
+		"section",
 	);
 	const heading = as(
 		child(section, "head", "row")
@@ -107,4 +121,27 @@ test("the block is a section with a muted heading and a markdown body of cleaned
 	);
 	assert.deepEqual(heading.props().spans, [{ t: "Thinking translation · Block 2 · 2/2", s: "muted" }]);
 	assert.equal(child(section, "body", "md").props().text, "第一   行\n\nTranslation failed: rate limited now");
+});
+
+test("terminal rendering draws a muted heading, dim rail, thinking-styled translations, error-styled failures and a trailing spacer", () => {
+	setNativeRenderingForTest(false);
+	const col = as(
+		fixture(
+			{
+				"First line.": { status: "done", translation: "第一\t行\u0007" },
+				"Second line.": { status: "error", error: "rate\tlimited\u001b[31m now", models: ["m"] },
+			},
+			false,
+		).root,
+		"col",
+	);
+	assert.deepEqual(child(col, "head", "text").props().spans, [{ t: " Thinking translation · Block 2 · 2/2", s: "muted" }]);
+	const body = child(col, "body", "col");
+	const row0 = child(body, "row-0", "row").children();
+	const row1 = child(body, "row-1", "row").children();
+	assert.deepEqual(as(row0[0], "text").props().spans, [{ t: " ▏ ", s: "dim" }]);
+	assert.deepEqual(as(row0[1], "text").props().spans, [{ t: "第一   行", s: "thinkingText em" }]);
+	assert.deepEqual(as(row1[0], "text").props().spans, [{ t: " ▏ ", s: "dim" }]);
+	assert.deepEqual(as(row1[1], "text").props().spans, [{ t: "Translation failed: rate limited now", s: "error" }]);
+	assert.equal(child(col, "after", "spacer").props().size, "sm");
 });

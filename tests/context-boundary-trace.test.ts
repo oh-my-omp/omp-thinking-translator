@@ -50,10 +50,14 @@ function reply(request: ProviderRequest): ScriptedTurn | undefined {
 	return undefined;
 }
 
-function childEnv(observer: string, leak: boolean): Record<string, string> {
+function childEnv(homeDir: string, observer: string, leak: boolean): Record<string, string> {
 	const env: Record<string, string> = {};
 	for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
-	for (const key of ["NODE_ENV", "BUN_ENV", "PI_TEST_RUNTIME", "TERN_SOCKET", "TERN_CONTROL"]) delete env[key];
+	for (const key of ["PI_TEST_RUNTIME", "TERN_SOCKET", "TERN_CONTROL", "OMP_AUTH_BROKER_URL"]) delete env[key];
+	env.HOME = homeDir;
+	env.NODE_ENV = "test";
+	env.BUN_ENV = "test";
+	env.OMP_AUTH_ENCRYPT = "0";
 	env.TERM = "xterm-256color";
 	env.OMOMP_LANG = "en";
 	env.TTR_TRACE_OBSERVER = observer;
@@ -72,7 +76,8 @@ async function sessionJsonl(agentDir: string): Promise<string> {
 
 async function traceSession(leak: boolean): Promise<Trace> {
 	const root = await mkdtemp(path.join("/tmp", "omp-thinking-translator-trace-"));
-	const agentDir = path.join(root, "agent");
+	const homeDir = path.join(root, "home");
+	const agentDir = path.join(homeDir, ".omp", "agent");
 	const cwd = path.join(root, "work");
 	const waiters = new Set<Readonly<{ holds: () => boolean; resolve: () => void }>>();
 	let failure: Error | undefined;
@@ -103,13 +108,14 @@ async function traceSession(leak: boolean): Promise<Trace> {
 				spelling: { autocomplete: "off" },
 				composer: { predictions: false },
 				compaction: { keepRecentTokens: 1, remoteEnabled: false },
+				auth: { encrypt: false },
 				modelRoles: { default: `${SCRIPTED_PROVIDER}/main`, "omp-thinking-translator": `${SCRIPTED_PROVIDER}/translator` },
 			})}\n`,
 		);
 		const extensions = ["-e", path.join(REPO, "index.ts"), ...(leak ? ["-e", LEAK_PROBE] : []), "-e", OBSERVER];
 		proc = Bun.spawn([OMP, "--no-extensions", ...extensions, "--no-title", "--offline", "--model", `${SCRIPTED_PROVIDER}/main`], {
 			cwd,
-			env: { ...childEnv(provider.observeUrl, leak), PI_CODING_AGENT_DIR: agentDir },
+			env: { ...childEnv(homeDir, provider.observeUrl, leak), PI_CODING_AGENT_DIR: agentDir },
 			terminal: {
 				cols: 160,
 				rows: 50,
