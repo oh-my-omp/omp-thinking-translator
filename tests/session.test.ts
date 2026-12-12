@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import test, { after } from "node:test";
+import test, { after, before } from "node:test";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai";
 import { type AssistantThinkingRenderContext, type MessageEndEvent, type MessageUpdateEvent, Settings } from "@oh-my-pi/pi-coding-agent";
 import { cfgModelRoles } from "@oh-my-pi/pi-coding-agent/config/model-settings";
 import { createNoOpUIContext } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/noop-ui-context";
 import { cfgProseOnlyThinking, cfgRetryFallbackChains } from "@oh-my-pi/pi-coding-agent/session/settings";
 import { formatThinkingForDisplay } from "@oh-my-pi/pi-coding-agent/session/transcript/thinking-display";
-import { isUiNode, type UiNode } from "@oh-my-pi/pi-tui";
+import { isUiNode, setNativeRenderingForTest, type UiNode } from "@oh-my-pi/pi-tui";
+import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { stubExtensionContext } from "../omomp-shared/host-stub.ts";
 import { LANGUAGE_ENV } from "../omomp-shared/i18n.ts";
 import { SCRIPTED_PROVIDER } from "../omomp-shared/omp-trace.ts";
@@ -37,7 +38,10 @@ const models = await localModels(
 
 const open: TranslatorSession[] = [];
 
+before(() => setNativeRenderingForTest(true));
+
 after(async () => {
+	setNativeRenderingForTest(false);
 	for (const session of open) session.dispose();
 	await models.dispose();
 	await provider.stop();
@@ -130,31 +134,14 @@ type HarnessOptions = Readonly<{
 	onLog?: (event: string, session: TranslatorSession) => void;
 }>;
 
-function isKind<K extends "md" | "col" | "row" | "text">(node: UiNode, kind: K): node is UiNode<K> {
-	return node.kind === kind;
+function isMarkdown(node: UiNode): node is UiNode<"md"> {
+	return node.kind === "md";
 }
 
 function bodyOf(node: unknown): string | undefined {
 	if (!isUiNode(node)) return undefined;
 	const body = node.children().find((child) => child.key() === "body");
-	if (body === undefined) return undefined;
-	if (isKind(body, "md")) return body.props().text;
-	if (!isKind(body, "col")) return undefined;
-	const rows: string[] = [];
-	for (const row of body.children()) {
-		if (!isKind(row, "row")) continue;
-		const content = row.children()[1];
-		if (content === undefined || !isKind(content, "text")) continue;
-		const text =
-			content
-				.props()
-				.spans?.map((span) => span.t)
-				.join("") ??
-			content.props().text ??
-			"";
-		if (text.length > 0) rows.push(text);
-	}
-	return rows.length === 0 ? undefined : rows.join("\n\n");
+	return body !== undefined && isMarkdown(body) ? body.props().text : undefined;
 }
 
 function harness({ overrides = {}, plugin = {}, onLog }: HarnessOptions = {}): Harness {
@@ -235,7 +222,7 @@ function harness({ overrides = {}, plugin = {}, onLog }: HarnessOptions = {}): H
 					changed();
 				},
 			});
-			return { draw: (text) => bodyOf(created.render(context(text))), renders: () => renders };
+			return { draw: (text) => bodyOf(created.render(context(text), currentTheme())), renders: () => renders };
 		},
 		sources: () =>
 			provider.requests

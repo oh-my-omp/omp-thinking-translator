@@ -10,8 +10,10 @@ import type {
 	Settings,
 } from "@oh-my-pi/pi-coding-agent";
 import { cfgModelRoles } from "@oh-my-pi/pi-coding-agent/config/model-settings";
+import { cfgTuiTight } from "@oh-my-pi/pi-coding-agent/modes/settings";
 import { cfgExpandThinkingBlocks, cfgProseOnlyThinking, cfgRetryFallbackChains } from "@oh-my-pi/pi-coding-agent/session/settings";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
+import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
 import { tr } from "../omomp-shared/i18n.ts";
 import { resolveBlock, restartScan, type TrackedBlock, takeFinalLines, trackedBlock } from "./blocks.ts";
 import { createLateNotifier } from "./late-notify.ts";
@@ -34,7 +36,7 @@ export type SessionContext = Pick<ExtensionContext, "cwd" | "modelRegistry" | "s
 	Readonly<{ ui: Pick<ExtensionContext["ui"], "notify"> }>;
 
 export type TranslatorSession = Readonly<{
-	render(context: AssistantThinkingRenderContext): JSXNode | undefined;
+	render(context: AssistantThinkingRenderContext, theme: Theme): JSXNode | undefined;
 	agentStart(ctx: SessionContext): void;
 	messageStart(ctx: SessionContext): void;
 	messageUpdate(event: MessageUpdateEvent, ctx: SessionContext): void;
@@ -170,6 +172,10 @@ export function createSession({ settings: host, log, now, readSettings }: Sessio
 		}
 	}
 
+	function repaintAll(): void {
+		for (const block of blocks.values()) block.view?.requestRender();
+	}
+
 	function activate(): void {
 		const binding = settings?.enabled ? roleBinding(host) : undefined;
 		const next = binding && settings ? cellKeyPrefix(binding, settings.targetLanguage) : undefined;
@@ -210,22 +216,24 @@ export function createSession({ settings: host, log, now, readSettings }: Sessio
 			log("painted", { thinkingIndex });
 		},
 		expandThinkingBlocks: () => cfgExpandThinkingBlocks.get(host),
+		tightLayout: () => cfgTuiTight.get(host),
 	};
 
 	const unsubscribe = [
 		cfgProseOnlyThinking.listen(host, redispatchAll),
 		cfgModelRoles.listen(host, activate),
 		cfgRetryFallbackChains.listen(host, activate),
+		cfgTuiTight.listen(host, repaintAll),
 	];
 	reloadSettings(initialContext.cwd);
 
 	return {
-		render(context) {
+		render(context, theme) {
 			const block = resolveBlock(blocks, context.text, context.contentIndex, proseOnly());
 			if (block === undefined) {
 				const current = prefix;
 				if (current === undefined || !latinLines(context.text).some((line) => cells.has(current + lineKey(line)))) return undefined;
-				return createBlockRenderer(source).render(context);
+				return createBlockRenderer(source).render(context, theme);
 			}
 			const firstDraw = block.view === undefined;
 			if (block.view) {
@@ -239,7 +247,7 @@ export function createSession({ settings: host, log, now, readSettings }: Sessio
 				renderers.set(block.id, renderer);
 			}
 			if (firstDraw) queueMicrotask(() => dispatch(block));
-			return renderer.render(context);
+			return renderer.render(context, theme);
 		},
 		agentStart(next) {
 			ctx = next;

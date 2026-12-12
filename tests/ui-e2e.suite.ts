@@ -72,9 +72,10 @@ export default defineUiE2eSuite({
 					tuiStyleKey(thinking.dominantStyle),
 					`second translation line style must match native thinking style\n${screen.dumpAnnotated()}`,
 				);
-				assert.ok(
-					translated1.col > prose.indent,
-					`translation text (col=${translated1.col}) must be visually inset beyond prose (indent=${prose.indent})\n${screen.dumpAnnotated()}`,
+				assert.equal(
+					translated1.col,
+					thinking.col,
+					`translation text (col=${translated1.col}) must start in the native thinking column (col=${thinking.col})\n${screen.dumpAnnotated()}`,
 				);
 				assert.equal(
 					translated2.nextLine,

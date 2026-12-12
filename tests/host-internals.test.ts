@@ -19,12 +19,15 @@ import * as modelRoles from "@oh-my-pi/pi-coding-agent/config/model-roles";
 import * as modelSettings from "@oh-my-pi/pi-coding-agent/config/model-settings";
 import { ExtensionRuntime, loadExtensionFromFactory, loadExtensions } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/loader";
 import * as pluginLoader from "@oh-my-pi/pi-coding-agent/extensibility/plugins/loader";
+import * as modeSettings from "@oh-my-pi/pi-coding-agent/modes/settings";
 import * as sessionSettings from "@oh-my-pi/pi-coding-agent/session/settings";
 import * as thinkingDisplay from "@oh-my-pi/pi-coding-agent/session/transcript/thinking-display";
 import { EventBus } from "@oh-my-pi/pi-coding-agent/utils/event-bus";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import * as piTui from "@oh-my-pi/pi-tui";
+import * as tuiMarkdown from "@oh-my-pi/pi-tui/text/markdown/index";
 import * as tuiWidth from "@oh-my-pi/pi-tui/text/width";
+import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
 import * as piUtils from "@oh-my-pi/pi-utils";
 import { describeProbeGaps, type MemberKind, probeMembers } from "../omomp-shared/host-probe.ts";
 
@@ -45,6 +48,8 @@ const HOST_TARGETS: readonly ProbeTarget[] = [
 	{ owner: "@oh-my-pi/pi-coding-agent/config/model-roles", target: modelRoles, members: { roleCandidatePool: "function" } },
 	{ owner: "@oh-my-pi/pi-coding-agent/config/model-settings", target: modelSettings, members: { cfgModelRoles: "object" } },
 	{ owner: "cfgModelRoles", target: modelSettings.cfgModelRoles, members: SETTING_HANDLE },
+	{ owner: "@oh-my-pi/pi-coding-agent/modes/settings", target: modeSettings, members: { cfgTuiTight: "object" } },
+	{ owner: "cfgTuiTight", target: modeSettings.cfgTuiTight, members: SETTING_HANDLE },
 	{
 		owner: "@oh-my-pi/pi-coding-agent/session/settings",
 		target: sessionSettings,
@@ -70,6 +75,7 @@ const HOST_TARGETS: readonly ProbeTarget[] = [
 	},
 	{ owner: "Settings.prototype", target: Settings.prototype, members: { getModelRole: "function" } },
 	{ owner: "@oh-my-pi/pi-tui", target: piTui, members: { jsx: "function", nativeRendering: "function", signal: "function" } },
+	{ owner: "@oh-my-pi/pi-tui/text/markdown/index", target: tuiMarkdown, members: { renderMarkdownFrame: "function" } },
 	{ owner: "@oh-my-pi/pi-tui/text/width", target: tuiWidth, members: { replaceTabs: "function" } },
 	{ owner: "@oh-my-pi/pi-utils", target: piUtils, members: { sanitizeText: "function" } },
 ];
@@ -147,7 +153,7 @@ test("the host types the plugin is written against keep the shapes it relies on"
 	type ThinkingDelta = Extract<AssistantMessageEvent, { type: "thinking_delta" }>;
 	type ThinkingEnd = Extract<AssistantMessageEvent, { type: "thinking_end" }>;
 	const contracts = [
-		holds<Holds<(context: AssistantThinkingRenderContext) => JSXNode | undefined, Renderer>>(),
+		holds<Holds<(context: AssistantThinkingRenderContext, theme: Theme) => JSXNode | undefined, Renderer>>(),
 		holds<Holds<AssistantThinkingRenderContext, { contentIndex: number; thinkingIndex: number; text: string; requestRender(): void }>>(),
 		holds<Holds<ExtensionAPI["pi"]["settings"], Settings>>(),
 		holds<Holds<[string], Parameters<Settings["getModelRole"]>>>(),

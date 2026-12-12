@@ -17,7 +17,7 @@ export default function thinkingTranslator(pi: ExtensionAPI): void {
 		session = ctx.mode === "tui" && ctx.agent.kind === "main" ? createSession(host, ctx) : undefined;
 	};
 
-	pi.registerAssistantThinkingRenderer((context) => session?.render(context));
+	pi.registerAssistantThinkingRenderer((context, theme) => session?.render(context, theme));
 	pi.registerCommand("thinking-translator", {
 		description: tr("Show thinking-translator settings and translator models", "查看 thinking-translator 设置与翻译模型"),
 		handler: (_args, ctx) => showStatus(pi, ctx),
