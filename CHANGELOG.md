@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-13
+
 ### Changed
 
 - Updated the shared copy of `ui-e2e.ts` to oh-my-omp/shared@d4eb741.
