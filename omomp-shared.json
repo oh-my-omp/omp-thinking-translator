@@ -1,1 +1,4 @@
-{ "directory": "omomp-shared", "files": ["biome.base.json", "host-probe.ts", "host-stub.ts", "i18n.ts", "omp-trace.ts", "ui-e2e.ts"] }
+{
+	"directory": "omomp-shared",
+	"files": ["biome.base.json", "host-probe.ts", "host-stub.ts", "i18n.ts", "model-policy.ts", "omp-trace.ts", "ui-e2e.ts"]
+}
