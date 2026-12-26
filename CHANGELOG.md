@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-12-26
+
 ### Changed
 
 - Delegated translator role binding, provider discovery extraction, explicit-role chain resolution, and reasoning option mapping in `src/role.ts` to `oh-my-omp/shared`'s `model-policy.ts`, preserving explicit-only `@omp-thinking-translator` semantics ([#48](https://github.com/oh-my-omp/omp-thinking-translator/issues/48)).

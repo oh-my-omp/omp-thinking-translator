@@ -1,6 +1,6 @@
 {
 	"name": "omp-thinking-translator",
-	"version": "2.0.3",
+	"version": "2.0.4",
 	"description": "omp extension for translating visible assistant thinking blocks.",
 	"type": "module",
 	"license": "MIT",
