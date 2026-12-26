@@ -60,6 +60,7 @@
 		"changelog": "CHANGELOG.md"
 	},
 	"peerDependencies": {
+		"@oh-my-pi/pi-agent-core": "*",
 		"@oh-my-pi/pi-ai": "*",
 		"@oh-my-pi/pi-coding-agent": "*",
 		"@oh-my-pi/pi-tui": "*",
@@ -68,6 +69,7 @@
 	"devDependencies": {
 		"@biomejs/biome": "latest",
 		"@oh-my-pi/omptype": "latest",
+		"@oh-my-pi/pi-agent-core": "latest",
 		"@oh-my-pi/pi-ai": "latest",
 		"@oh-my-pi/pi-coding-agent": "latest",
 		"@oh-my-pi/pi-tui": "latest",
